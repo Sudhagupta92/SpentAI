@@ -193,7 +193,7 @@ export default function AIInsights() {
               <Sparkles className="h-6 w-6 text-primary animate-pulse" />
             </div>
             <div>
-              <h3 className="text-base font-bold tracking-tight">Looking over your month...</h3>
+              <h3 className="text-base font-bold tracking-tight">Looking over your last 30 days...</h3>
               <p className="text-xs text-muted-foreground max-w-xs mx-auto">Turning your expenses into friendly tips to keep you on track.</p>
             </div>
           </CardContent>

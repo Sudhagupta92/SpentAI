@@ -153,4 +153,101 @@ class SpendingInsightServiceTest {
         assertEquals(0.0, result.getTotalSpent());
         assertTrue(result.getInsights().contains("Unable to identify your user account"));
     }
+
+    @Test
+    void recommendsOneRupeeSavingForTenRupeesFoodSpendingWithLast30DaysText() {
+        LocalDate today = LocalDate.now();
+        List<Expense> expenses = List.of(
+                makeExpense("Tea", 10.0, today, "Food")
+        );
+
+        when(expenseRepository.findByUserIdAndDateBetween(eq(2L), any(), any()))
+                .thenReturn(expenses);
+        when(geminiClient.askGemini(anyString()))
+                .thenReturn("AI service unavailable");
+
+        InsightResponseDTO result = spendingInsightService.getSpendingInsights(2L);
+
+        assertEquals(10.0, result.getTotalSpent(), 0.001);
+        assertEquals(1L, result.getTotalTransactions());
+        assertTrue(result.getInsights().contains("save around Rs 1!"), result.getInsights());
+        assertFalse(result.getInsights().contains("Rs 10!"), result.getInsights());
+        assertTrue(result.getInsights().toLowerCase().contains("last 30 days"), result.getInsights());
+        assertFalse(result.getInsights().toLowerCase().contains("monthly total"), result.getInsights());
+    }
+
+    @Test
+    void recommendsFiftyRupeesSavingForFiveHundredRupeesSpending() {
+        LocalDate today = LocalDate.now();
+        List<Expense> expenses = List.of(
+                makeExpense("Grocery", 500.0, today, "Food")
+        );
+
+        when(expenseRepository.findByUserIdAndDateBetween(eq(2L), any(), any()))
+                .thenReturn(expenses);
+        when(geminiClient.askGemini(anyString()))
+                .thenReturn("AI service unavailable");
+
+        InsightResponseDTO result = spendingInsightService.getSpendingInsights(2L);
+
+        assertEquals(500.0, result.getTotalSpent(), 0.001);
+        assertTrue(result.getInsights().contains("save around Rs 50!"), result.getInsights());
+        assertTrue(result.getInsights().toLowerCase().contains("last 30 days"), result.getInsights());
+        assertFalse(result.getInsights().toLowerCase().contains("monthly total"), result.getInsights());
+    }
+
+    @Test
+    void recommendsOneHundredRupeesSavingForOneThousandRupeesSpending() {
+        LocalDate today = LocalDate.now();
+        List<Expense> expenses = List.of(
+                makeExpense("Supermarket", 1000.0, today, "Food")
+        );
+
+        when(expenseRepository.findByUserIdAndDateBetween(eq(2L), any(), any()))
+                .thenReturn(expenses);
+        when(geminiClient.askGemini(anyString()))
+                .thenReturn("AI service unavailable");
+
+        InsightResponseDTO result = spendingInsightService.getSpendingInsights(2L);
+
+        assertEquals(1000.0, result.getTotalSpent(), 0.001);
+        assertTrue(result.getInsights().contains("save around Rs 100!"), result.getInsights());
+        assertTrue(result.getInsights().toLowerCase().contains("last 30 days"), result.getInsights());
+    }
+
+    @Test
+    void neverRecommendsSavingsGreaterThanCalculatedPercentageAndRejectsInflatedGeminiSavings() {
+        assertEquals(1.0, SpendingInsightService.calculateSavingRecommendation(10.0, 10.0), 0.0001);
+        assertEquals(50.0, SpendingInsightService.calculateSavingRecommendation(500.0, 10.0), 0.0001);
+        assertEquals(100.0, SpendingInsightService.calculateSavingRecommendation(1000.0, 10.0), 0.0001);
+        assertEquals(1.6, SpendingInsightService.calculateSavingRecommendation(16.0, 10.0), 0.0001);
+        assertEquals(0.5, SpendingInsightService.calculateSavingRecommendation(5.0, 10.0), 0.0001);
+        assertEquals(0.0, SpendingInsightService.calculateSavingRecommendation(0.0, 10.0), 0.0001);
+        assertEquals(0.0, SpendingInsightService.calculateSavingRecommendation(-50.0, 10.0), 0.0001);
+        assertEquals(0.0, SpendingInsightService.calculateSavingRecommendation(Double.NaN, 10.0), 0.0001);
+
+        LocalDate today = LocalDate.now();
+        when(expenseRepository.findByUserIdAndDateBetween(eq(2L), any(), any()))
+                .thenReturn(List.of(makeExpense("Tea", 10.0, today, "Food")));
+        when(geminiClient.askGemini(anyString()))
+                .thenReturn("Line 1 Tea spent.\nLine 2 only 1 purchase.\nLine 3 simple habits.\nLine 4 reduce Food by 10% to save Rs 500.\nLine 5 keep going!");
+
+        InsightResponseDTO result = spendingInsightService.getSpendingInsights(2L);
+        assertFalse(result.getInsights().contains("Rs 500"), result.getInsights());
+        assertTrue(result.getInsights().contains("save around Rs 1!"), result.getInsights());
+    }
+
+    @Test
+    void handlesZeroSpendingSafelyWithoutErrors() {
+        LocalDate today = LocalDate.now();
+        when(expenseRepository.findByUserIdAndDateBetween(eq(2L), any(), any()))
+                .thenReturn(List.of(makeExpense("Zero sample", 0.0, today, "Food")));
+
+        InsightResponseDTO result = spendingInsightService.getSpendingInsights(2L);
+
+        assertEquals(0.0, result.getTotalSpent(), 0.001);
+        assertEquals(0L, result.getTotalTransactions());
+        assertEquals(0.0, result.getDailyAverage(), 0.001);
+        assertTrue(result.getInsights().contains("last 30 days"), result.getInsights());
+    }
 }
